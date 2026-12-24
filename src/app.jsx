@@ -108,6 +108,41 @@ function useDragWin(){
   const style=pos? {left:pos.left,top:pos.top,width:pos.width,height:pos.height,right:'auto',bottom:'auto'} : null;
   return {ref, pos, style, onPointerDown, reset:()=>setPos(null)};
 }
+// 모바일: 전체 화면 회원 상세를 위쪽 막대로 아래로 당겨 닫는다 (iOS 시트처럼). PC 창 옮기기는 useDragWin이 맡는다.
+// 화면 높이의 22%(최대 160px) 넘게 당기거나 아래로 빠르게 튕기면 닫고, 아니면 제자리로 돌아간다.
+// ★transform은 당기는 동안에만 걸고 끝나면 지운다 — 남겨 두면 fixed 자식의 기준 박스가 된다(AGENTS.md 'CSS 함정').
+function usePullClose(ref,onClose){
+  return function onPointerDown(e){
+    if(!window.matchMedia(MOBILE_MQ).matches) return;
+    if(e.button!==0 || e.target.closest('button,a,input,select,textarea,label')) return;
+    const el=ref.current; if(!el) return;
+    const head=e.currentTarget, id=e.pointerId, sy=e.clientY;
+    let dy=0, moved=false; const pts=[{y:sy,t:performance.now()}];
+    const move=ev=>{
+      dy=Math.max(0,ev.clientY-sy);                  // 위로는 안 움직인다
+      if(!moved){ if(dy<6) return; moved=true; el.style.transition='none'; }
+      pts.push({y:ev.clientY,t:performance.now()}); if(pts.length>6) pts.shift();
+      el.style.transform='translateY('+dy+'px)';
+    };
+    const end=ev=>{
+      head.removeEventListener('pointermove',move); head.removeEventListener('pointerup',end); head.removeEventListener('pointercancel',end);
+      try{ head.releasePointerCapture(id); }catch(_){}
+      if(!moved) return;                             // 6px 미만은 그냥 누른 것
+      const a=pts[0], b=pts[pts.length-1], v=(b.y-a.y)/Math.max(16,b.t-a.t);   // 최근 속도(px/ms, 아래가 +)
+      const shut=ev.type!=='pointercancel' && (dy>Math.min(160,window.innerHeight*0.22) || (v>0.5 && dy>40));
+      el.style.transition='transform .2s ease-out';
+      el.style.transform=shut? 'translateY(100%)' : 'translateY(0)';
+      setTimeout(()=>{
+        if(!shut){ el.style.transition=''; el.style.transform=''; return; }
+        onClose();
+        // 부모가 닫지 않고 남겨 둔 경우에만 되돌린다(바로 지우면 닫히기 직전 한 번 깜빡인다)
+        setTimeout(()=>{ if(el.isConnected){ el.style.transition=''; el.style.transform=''; } },300);
+      },200);
+    };
+    try{ head.setPointerCapture(id); }catch(_){}
+    head.addEventListener('pointermove',move); head.addEventListener('pointerup',end); head.addEventListener('pointercancel',end);
+  };
+}
 // 강사별 색상 (캘린더) — 배경 밝기에 따라 글자색 자동 대비
 const TRAINER_PALETTE=['#c0392b','#2e6da4','#2e8b57','#8156a7','#c9772d','#1f8a8a','#b5417a','#7d6b3a','#3f5c74','#5f8a2a','#b03a5b','#417a5a'];
 function trainerFg(hex){ const h=hex.replace('#',''); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16); return (0.299*r+0.587*g+0.114*b)>150?'#0E1714':'#ffffff'; }
@@ -761,6 +796,7 @@ function Detail({sb,member:m0,onClose,panel,panelTop}){
   const [taskModal,setTaskModal]=useState(null); // {initTitle}
   useEsc((reg||editMs||editMember||showHistory||lockerPick||collect||refund||editPay||taskModal) ? (()=>{}) : onClose);
   const win=useDragWin();                         // PC: 상단 막대를 잡고 창을 옮긴다 (두 번 클릭 = 제자리)
+  const pullDown=usePullClose(win.ref,onClose);   // 모바일: 상단 막대를 아래로 당기면 닫힌다
   async function reload(){
     const a=await sb.from('memberships').select('*').eq('member_id',member.id).order('end_date',{ascending:false});
     setMs(a.data||[]);
@@ -873,8 +909,9 @@ function Detail({sb,member:m0,onClose,panel,panelTop}){
     {(panel||win.pos) && <div className="mpage-panel-ov" style={{top:panel?panelTop:0}} onClick={onClose}/>}
     <div ref={win.ref} className={'mpage'+(panel?' mpage-panel':'')+(win.pos?' mpage-moved':'')}
          style={win.style? {...(panel?{top:panelTop}:{}), ...win.style} : (panel?{top:panelTop}:undefined)}>
-      <div className="mpage-top" onPointerDown={win.onPointerDown} onDoubleClick={win.reset}
+      <div className="mpage-top" onPointerDown={e=>{ win.onPointerDown(e); pullDown(e); }} onDoubleClick={win.reset}
            title="끌어서 옮기기 · 두 번 클릭하면 제자리로">
+        <span className="mpage-grab" aria-hidden="true"/>{/* 모바일에서만 보이는 손잡이 */}
         <h2>{member.name} <span className={'badge b-'+(member.status||'')}>{member.status||'-'}</span></h2>
         <button className="mpage-close" onClick={onClose} title="닫기">✕</button>
       </div>

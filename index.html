@@ -337,6 +337,7 @@
   .mpage-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;
     padding:14px 22px;background:var(--forest2);border-bottom:1px solid var(--line)}
   .mpage-top h2{margin:0;font-size:20px;display:flex;align-items:center;gap:8px}
+  .mpage-grab{display:none}   /* 모바일 '당겨서 닫기' 손잡이 — 아래 모바일 블록에서만 켠다 */
   .mpage-close{background:none;border:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer;padding:0 6px}
   .mpage-close:hover{color:var(--cream)}
   .mp-body{max-width:1200px;margin:0 auto;padding:22px;display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}
@@ -376,7 +377,12 @@
   @media(max-width:860px){
     .mpage{top:0;right:0;bottom:0;left:0;width:100vw;height:100dvh;max-width:none;z-index:50;
       padding-bottom:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-    .mpage-top{padding:calc(12px + env(safe-area-inset-top)) 16px 12px;min-height:64px}
+    .mpage-top{padding:calc(18px + env(safe-area-inset-top)) 16px 12px;min-height:70px}
+    /* 위쪽 막대를 아래로 당기면 닫힌다(usePullClose). touch-action:none이 없으면 브라우저가 스크롤로 가져가 끌기가 끊긴다.
+       ★손잡이는 자식 선택자로 특이도를 올린다 — 위의 기본 .mpage-grab{display:none}과 같은 특이도면 순서에 따라 진다. */
+    .mpage-top{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+    .mpage-top>.mpage-grab{display:block;position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;
+      width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--brass-dim)}
     .mpage-top h2{font-size:22px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .mpage-close{width:44px;height:44px;font-size:30px;display:flex;align-items:center;justify-content:center;flex:0 0 44px}
     .mp-body{max-width:none;width:100%;display:block;padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
@@ -743,6 +749,6 @@
 </head>
 <body>
 <div id="root"></div>
-<script src="app.bundle.js?v=91"></script>
+<script src="app.bundle.js?v=92"></script>
 </body>
 </html>
