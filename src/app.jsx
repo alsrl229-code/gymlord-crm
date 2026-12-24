@@ -64,6 +64,50 @@ function hm(s){ const d=new Date(s); return isNaN(d)?'':`${pad(d.getHours())}:${
 function hmRange(l){ const s=hm(l.start_at), e=l.end_at?hm(l.end_at):''; return e&&e!==s? s+'~'+e : s; }
 function age(birth){ if(!birth) return ''; const b=new Date(birth); if(isNaN(b)) return ''; const d=new Date(); let a=d.getFullYear()-b.getFullYear(); const m=d.getMonth()-b.getMonth(); if(m<0||(m===0&&d.getDate()<b.getDate())) a--; return a>=0&&a<120? a+'세':''; }
 function useEsc(onClose){ useEffect(()=>{ const h=e=>{ if(e.key==='Escape') onClose(); }; window.addEventListener('keydown',h); return ()=>window.removeEventListener('keydown',h); },[onClose]); }
+// 창 끌어서 옮기기 (PC 전용) — 상단 막대에 onPointerDown/onDoubleClick을 걸고, 창에 ref·style을 건다.
+// ★transform이 아니라 left/top으로 옮긴다. transform은 position:fixed 자식의 기준 박스가 되고
+//   애니메이션이 걸리면 덮어써진다(AGENTS.md 'CSS 함정'). 처음 끌 때 실제 크기를 재서 px로 고정한다.
+// ★모바일 폭(≤860px)에서는 끌지 않는다. 옮긴 뒤 모바일 폭으로 줄면 제자리로 돌린다 —
+//   인라인 left/top은 모바일 미디어쿼리(전체화면)를 이긴다.
+const MOBILE_MQ='(max-width:860px)';
+function clampWin(p){
+  const W=window.innerWidth, H=window.innerHeight, keep=140;     // 막대가 최소 140px은 화면에 남게
+  return {...p, left:Math.min(Math.max(p.left,keep-p.width),W-keep), top:Math.min(Math.max(p.top,0),H-56)};
+}
+function useDragWin(){
+  const ref=useRef(null);
+  const [pos,setPos]=useState(null);              // null = CSS 기본 위치
+  useEffect(()=>{
+    if(!pos) return;
+    const h=()=>{ if(window.matchMedia(MOBILE_MQ).matches) setPos(null); else setPos(p=>p&&clampWin(p)); };
+    window.addEventListener('resize',h);
+    return ()=>window.removeEventListener('resize',h);
+  },[!!pos]);
+  function onPointerDown(e){
+    if(e.button!==0 || e.target.closest('button,a,input,select,textarea,label')) return;
+    if(window.matchMedia(MOBILE_MQ).matches) return;
+    const el=ref.current; if(!el) return;
+    const r=el.getBoundingClientRect(), sx=e.clientX, sy=e.clientY, head=e.currentTarget, id=e.pointerId;
+    let moved=false, last=null, shown=!!pos;
+    const move=ev=>{
+      const dx=ev.clientX-sx, dy=ev.clientY-sy;
+      if(!moved){ if(Math.abs(dx)+Math.abs(dy)<4) return; moved=true; document.body.classList.add('gl-dragging'); }  // 4px 미만은 클릭으로 본다
+      last=clampWin({left:r.left+dx, top:r.top+dy, width:r.width, height:r.height});
+      if(!shown){ shown=true; setPos(last); }      // 처음 한 번만 state로 — 뒤 배경·창 테두리를 바로 켠다. 그다음은 DOM만 옮긴다(매번 다시 그리면 끊긴다)
+      Object.assign(el.style,{left:last.left+'px',top:last.top+'px',width:last.width+'px',height:last.height+'px',right:'auto',bottom:'auto'});
+    };
+    const up=()=>{
+      head.removeEventListener('pointermove',move); head.removeEventListener('pointerup',up); head.removeEventListener('pointercancel',up);
+      try{ head.releasePointerCapture(id); }catch(_){}
+      document.body.classList.remove('gl-dragging');
+      if(moved && last) setPos(last);
+    };
+    try{ head.setPointerCapture(id); }catch(_){}
+    head.addEventListener('pointermove',move); head.addEventListener('pointerup',up); head.addEventListener('pointercancel',up);
+  }
+  const style=pos? {left:pos.left,top:pos.top,width:pos.width,height:pos.height,right:'auto',bottom:'auto'} : null;
+  return {ref, pos, style, onPointerDown, reset:()=>setPos(null)};
+}
 // 강사별 색상 (캘린더) — 배경 밝기에 따라 글자색 자동 대비
 const TRAINER_PALETTE=['#c0392b','#2e6da4','#2e8b57','#8156a7','#c9772d','#1f8a8a','#b5417a','#7d6b3a','#3f5c74','#5f8a2a','#b03a5b','#417a5a'];
 function trainerFg(hex){ const h=hex.replace('#',''); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16); return (0.299*r+0.587*g+0.114*b)>150?'#0E1714':'#ffffff'; }
@@ -716,6 +760,7 @@ function Detail({sb,member:m0,onClose,panel,panelTop}){
   const [notes,setNotes]=useState(null),[noteBody,setNoteBody]=useState(''),[noteBusy,setNoteBusy]=useState(false),[noteKind,setNoteKind]=useState('상담');
   const [taskModal,setTaskModal]=useState(null); // {initTitle}
   useEsc((reg||editMs||editMember||showHistory||lockerPick||collect||refund||editPay||taskModal) ? (()=>{}) : onClose);
+  const win=useDragWin();                         // PC: 상단 막대를 잡고 창을 옮긴다 (두 번 클릭 = 제자리)
   async function reload(){
     const a=await sb.from('memberships').select('*').eq('member_id',member.id).order('end_date',{ascending:false});
     setMs(a.data||[]);
@@ -823,9 +868,13 @@ function Detail({sb,member:m0,onClose,panel,panelTop}){
       .map(l=>({...l, seq:seq[l.id]||null, ms:l.membership_id?msName[l.membership_id]:null}));
   },[ls,ms]);
   return createPortal((<>
-    {panel && <div className="mpage-panel-ov" style={{top:panelTop}} onClick={onClose}/>}
-    <div className={'mpage'+(panel?' mpage-panel':'')} style={panel?{top:panelTop}:undefined}>
-      <div className="mpage-top">
+    {/* 뒤 배경: 캘린더 패널은 원래 있었고, 전체 화면 창은 옮겼을 때만 깐다.
+        ★옮긴 창 뒤의 회원 목록을 눌러 다른 회원을 고르면 이 창은 처음 회원을 계속 보여준다(member가 state) → 배경을 눌러 닫게 한다. */}
+    {(panel||win.pos) && <div className="mpage-panel-ov" style={{top:panel?panelTop:0}} onClick={onClose}/>}
+    <div ref={win.ref} className={'mpage'+(panel?' mpage-panel':'')+(win.pos?' mpage-moved':'')}
+         style={win.style? {...(panel?{top:panelTop}:{}), ...win.style} : (panel?{top:panelTop}:undefined)}>
+      <div className="mpage-top" onPointerDown={win.onPointerDown} onDoubleClick={win.reset}
+           title="끌어서 옮기기 · 두 번 클릭하면 제자리로">
         <h2>{member.name} <span className={'badge b-'+(member.status||'')}>{member.status||'-'}</span></h2>
         <button className="mpage-close" onClick={onClose} title="닫기">✕</button>
       </div>
