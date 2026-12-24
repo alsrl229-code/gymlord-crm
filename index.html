@@ -248,9 +248,15 @@
     border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));z-index:31;
     animation:gl-sheetUp .2s ease-out both;box-shadow:0 -20px 50px -20px rgba(0,0,0,.8)}
   @keyframes gl-sheetUp{from{transform:translateY(48px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes gl-pageUp{from{transform:translateY(100%)}to{transform:none}}
   .sheet-head{display:flex;flex-direction:column;gap:4px;padding:2px 6px 13px;border-bottom:1px solid var(--line);margin-bottom:8px}
   .sheet-head b{font-size:17px}
   .sheet-head .muted{font-size:13px}
+  /* 폰 캘린더 액션시트의 회원 이름 — 누르면 회원 페이지가 올라온다. 위아래 여백을 음수 마진으로 상쇄해 누르는 면적만 키운다. */
+  .sheet-member{background:none;border:none;margin:-8px 0;padding:8px 0;font:inherit;color:var(--brass);cursor:pointer;
+    text-decoration:underline;text-decoration-color:rgba(176,141,87,.45);text-underline-offset:4px;-webkit-tap-highlight-color:transparent}
+  .sheet-member>span{margin-left:3px;text-decoration:none;display:inline-block}
+  .sheet-member:active{opacity:.7}
   .sheet>button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--cream);
     font-size:16px;padding:14px 8px;border-radius:10px;font-family:inherit}
   .sheet>button:active{background:rgba(176,141,87,.12)}
@@ -377,6 +383,13 @@
   @media(max-width:860px){
     .mpage{top:0;right:0;bottom:0;left:0;width:100vw;height:100dvh;max-width:none;z-index:50;
       padding-bottom:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+    /* 아래에서 올라온다. ★fill-mode를 주지 말 것 — both/forwards면 끝난 뒤에도 transform을 잡고 있어
+       '아래로 당겨 닫기'(usePullClose)의 인라인 transform이 먹지 않는다. */
+    .mpage{animation:gl-pageUp .28s cubic-bezier(.22,.8,.28,1)}
+    /* ★회원 페이지(z50) 위에서 여는 창(정보 수정·레슨 등록·회원권 상세 등)은 페이지 뒤(z30)로 숨었다.
+       Detail은 창들을 .mpage 바로 뒤 형제로 그리므로(같은 포털) 형제 선택자로 그 창들만 올린다. */
+    .mpage ~ .modal-ov{z-index:52}
+    .mpage ~ .modal-ov.top{z-index:54}
     .mpage-top{padding:calc(18px + env(safe-area-inset-top)) 16px 12px;min-height:70px}
     /* 위쪽 막대를 아래로 당기면 닫힌다(usePullClose). touch-action:none이 없으면 브라우저가 스크롤로 가져가 끌기가 끊긴다.
        ★손잡이는 자식 선택자로 특이도를 올린다 — 위의 기본 .mpage-grab{display:none}과 같은 특이도면 순서에 따라 진다. */
@@ -749,6 +762,6 @@
 </head>
 <body>
 <div id="root"></div>
-<script src="app.bundle.js?v=92"></script>
+<script src="app.bundle.js?v=93"></script>
 </body>
 </html>

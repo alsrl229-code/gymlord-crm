@@ -2959,6 +2959,8 @@ function CalendarView({sb}){
     else if(n>0) setAutoMsg(`지난 예약 ${n}건을 자동 완료 처리했습니다.`);
     loadLessons();
   })(); },[cur,mode,anchor,isMobile,mobView]);
+  // 폰: 액션시트 → 이름 → 회원 페이지에서 수업을 바꾸고 돌아오면, 열어 둔 액션시트도 새 값으로 맞춘다(그 수업이 없어졌으면 닫는다).
+  useEffect(()=>{ setSheet(s=> s ? (lessons.find(l=>l.id===s.id)||null) : s); },[lessons]);
   useEffect(()=>{
     fetchAll(()=>sb.from('members').select('id,name,phone,status').order('name').order('id')).then(({data})=>setMembers(data||[]));
     sb.from('lessons').select('trainer').not('trainer','is',null).order('start_at',{ascending:false}).limit(5000).then(({data})=>setTrainerPool([...new Set((data||[]).map(r=>r.trainer).filter(Boolean))]));
@@ -3051,10 +3053,13 @@ function CalendarView({sb}){
     setDelTarget(null); loadLessons();
   }
   // 수업 칩 좌클릭 → 회원 상세(요일 헤더 아래 패널). 우클릭은 상태메뉴 유지.
-  async function openMemberDetail(l,e){
+  // mobile=true: 폰 액션시트의 이름을 눌렀을 때 — 전체 화면 회원 페이지로 띄운다(패널 아님).
+  //   액션시트·그날 일정 창은 그대로 두므로 회원 페이지를 닫으면(아래로 당기기·✕) 보던 화면으로 돌아간다.
+  async function openMemberDetail(l,e,mobile){
     if(!l||!l.member_id) return;
     const {data}=await sb.from('members').select('*').eq('id',l.member_id).single();
     if(!data) return; // RLS로 안 보이는 회원(배정 아님)
+    if(mobile){ setMemberDetail({member:data,mobile:true}); return; }
     let top=176;
     try{ const el=e&&e.currentTarget; const g=el&&(el.closest('.cal-grid')||el.closest('.tg'));
       const dow=g&&(g.querySelector('.cal-dow')||g.querySelector('.tg-head'));
@@ -3362,14 +3367,17 @@ function CalendarView({sb}){
         onClose={()=>setEditTime(null)} onSaved={()=>{setEditTime(null);setDayView(null);loadLessons();}}/>}
     {delTarget && <DeleteLessonModal lesson={delTarget} memberName={memberName}
         onClose={()=>setDelTarget(null)} onConfirm={r=>doDelete(delTarget,r)}/>}
-    {memberDetail && <Detail sb={sb} member={memberDetail.member} panel panelTop={memberDetail.top}
+    {memberDetail && <Detail sb={sb} member={memberDetail.member} panel={!memberDetail.mobile} panelTop={memberDetail.top}
         onClose={()=>{ setMemberDetail(null); loadLessons(); }}/>}
 
     {isMobile && sheet && createPortal(<>
       <div className="sheet-ov" onClick={()=>setSheet(null)}/>
       <div className="sheet">
         <div className="sheet-head">
-          <b>{sheet.member_id?memberName(sheet.member_id)+' · ':''}{lessonText(sheet)}</b>
+          <b>{sheet.member_id && (memberById[sheet.member_id]
+              ? <><button type="button" className="sheet-member" onClick={()=>openMemberDetail(sheet,null,true)}>
+                  {memberName(sheet.member_id)}<span aria-hidden="true">›</span></button>{' · '}</>
+              : memberName(sheet.member_id)+' · ')}{lessonText(sheet)}</b>
           <span className="muted">{hmRange(sheet)} · {sheet.trainer||'강사 미지정'} · <span className={'mini '+sheet.status}>{sheet.status}</span></span>
         </div>
         <button onClick={()=>{setStatus(sheet,'완료');setSheet(null);}}>✓ 수업 완료</button>
