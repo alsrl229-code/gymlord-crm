@@ -877,7 +877,9 @@ function Detail({sb,member:m0,onClose,panel,panelTop}){
   const past=(ls||[]).filter(l=>!(l.status==='예약'&&l.start_at>=nowISO));
   const lessonList = lessonTab==='upcoming'? upcoming : past;
   const num=memberNo(member);   // 회원번호(없으면 전화 뒷 4자리)
-  const initials=(member.name||'?').trim().slice(0,2);
+  // 동그라미 글자: 한글 이름은 성을 뺀 뒤 두 글자(조희은→희은). 영문 등은 뒤를 자르면 어색해서(Aliya→ya) 앞 두 글자.
+  const fullName=(member.name||'?').trim();
+  const initials=/^[가-힣]+$/.test(fullName)? fullName.slice(-2) : fullName.slice(0,2);
   const daysSince = member.reg_date && !isNaN(new Date(member.reg_date)) ? Math.max(0,Math.floor((Date.now()-new Date(member.reg_date))/86400000)) : null;
   const _t0=new Date(); const _today0=new Date(_t0.getFullYear(),_t0.getMonth(),_t0.getDate());
   const dday = end => { if(!end) return null; const d=new Date(end); if(isNaN(d)) return null; return Math.ceil((new Date(d.getFullYear(),d.getMonth(),d.getDate())-_today0)/86400000); };
